@@ -1,0 +1,48 @@
+name: Pipeline Práctica 5
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practica-5-main
+
+jobs:
+  test:
+    runs-on: [self-hosted, linux, practica-5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar pruebas del backend
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD/backend/crud-application:/app" \
+            -w /app maven:3.9-eclipse-temurin-17 \
+            mvn -B -Dmaven.repo.local=/tmp/m2 test
+
+  build:
+    needs: test
+    runs-on: [self-hosted, linux, practica-5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir las imágenes
+        run: docker compose -p springboot3-mongodb-angular14-crud build
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, linux, practica-5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Desplegar la aplicación
+        run: |
+          docker compose -p springboot3-mongodb-angular14-crud up -d --build
+          docker compose -p springboot3-mongodb-angular14-crud ps
+      - name: Verificar el frontend y la API
+        run: |
+          curl --fail --silent --show-error --retry 15 --retry-all-errors \
+            --retry-delay 2 --max-time 5 http://127.0.0.1:3005/ -o /dev/null
+          curl --fail --silent --show-error --retry 15 --retry-all-errors \
+            --retry-delay 2 --max-time 5 \
+            http://127.0.0.1:3005/api/v1/users -o /dev/null
